@@ -1,0 +1,18 @@
+[package]
+name = "rgb_engine"
+version = "0.1.0"
+edition = "2021"
+description = "Rust Game Booster - performance and memory monitoring engine (no root)"
+
+[lib]
+name = "rgb_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

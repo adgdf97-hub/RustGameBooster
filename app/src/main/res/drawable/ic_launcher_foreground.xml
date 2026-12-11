@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- olive ring -->
+    <path android:fillColor="#00000000" android:strokeColor="#6B7B3A" android:strokeWidth="6"
+        android:pathData="M54,54m-26,0a26,26 0,1 1,52 0a26,26 0,1 1,-52 0" />
+    <!-- speed arc -->
+    <path android:fillColor="#00000000" android:strokeColor="#9DB04A" android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M54,28A26,26 0,0 1,80 54" />
+    <!-- bolt -->
+    <path android:fillColor="#9DB04A"
+        android:pathData="M58,36L44,56L53,56L50,72L64,52L55,52Z" />
+</vector>
