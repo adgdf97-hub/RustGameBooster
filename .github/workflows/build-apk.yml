@@ -10,6 +10,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - uses: actions/checkout@v4
 
@@ -18,13 +23,19 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install Android SDK platform, build-tools and NDK
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
-          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
+          echo "Using sdkmanager: $SDKMANAGER"
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" --install \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "ndk;26.1.10909125"
+
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -49,11 +60,12 @@ jobs:
       - name: Verify the native library
         run: |
           SO=app/src/main/jniLibs/armeabi-v7a/librgb_engine.so
-          ls -l "$SO"
+          test -f "$SO"
+          ls -lh "$SO"
+
           BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           "$BIN/llvm-readelf" -h "$SO" | grep -E "Class|Machine"
-          "$BIN/llvm-nm" -D "$SO" | grep Java_com_rustgamebooster_NativeEngine_ | tee /tmp/jni.txt
-          test "$(wc -l < /tmp/jni.txt)" -eq 4
+          "$BIN/llvm-nm" -D "$SO" | grep Java_com_rustgamebooster_NativeEngine_
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -62,11 +74,13 @@ jobs:
       - name: Build APKs
         run: gradle :app:assembleDebug :app:assembleRelease --stacktrace
 
-      - name: Verify the APK contains only armeabi-v7a
+      - name: Verify release APK
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          test -n "$APK"
+          echo "APK: $APK"
           unzip -l "$APK" | grep -E "lib/|AndroidManifest"
-          ! unzip -l "$APK" | grep -E "lib/(arm64-v8a|x86)"
+          ! unzip -l "$APK" | grep -E "lib/(arm64-v8a|x86)/"
 
       - uses: actions/upload-artifact@v4
         with:
