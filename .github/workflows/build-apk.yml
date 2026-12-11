@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Rust Game Booster
 
 on:
   push:
@@ -23,16 +23,15 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK platform, build-tools and NDK
+      - name: Install Android SDK and NDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
-          echo "Using sdkmanager: $SDKMANAGER"
 
           yes | "$SDKMANAGER" --licenses || true
 
           "$SDKMANAGER" --install \
-            "platforms;android-34" \
-            "build-tools;34.0.0" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
             "ndk;26.1.10909125"
 
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.1.10909125" >> "$GITHUB_ENV"
@@ -45,7 +44,7 @@ jobs:
         with:
           workspaces: rust
 
-      - name: Rust unit tests (host)
+      - name: Rust unit tests
         working-directory: rust
         run: cargo test --locked
 
@@ -53,11 +52,11 @@ jobs:
         with:
           tool: cargo-ndk
 
-      - name: Build Rust engine for armeabi-v7a
+      - name: Build Rust engine
         working-directory: rust
         run: cargo ndk -t armeabi-v7a --platform 26 -o ../app/src/main/jniLibs build --release --locked
 
-      - name: Verify the native library
+      - name: Verify Rust library
         run: |
           SO=app/src/main/jniLibs/armeabi-v7a/librgb_engine.so
           test -f "$SO"
@@ -69,20 +68,57 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: "8.11.1"
 
-      - name: Build APKs
-        run: gradle :app:assembleDebug :app:assembleRelease --stacktrace
-
-      - name: Verify release APK
+      - name: Prepare release signing
+        id: signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
         run: |
-          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
-          test -n "$APK"
-          echo "APK: $APK"
-          unzip -l "$APK" | grep -E "lib/|AndroidManifest"
-          ! unzip -l "$APK" | grep -E "lib/(arm64-v8a|x86)/"
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] &&
+             [ -n "$RELEASE_KEY_ALIAS" ] &&
+             [ -n "$RELEASE_KEY_PASSWORD" ] &&
+             [ -n "$RELEASE_STORE_PASSWORD" ]; then
+
+            KEYSTORE="$RUNNER_TEMP/rustgamebooster-release.jks"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+
+            test -s "$KEYSTORE"
+            echo "RELEASE_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing is configured."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets unavailable; building debug APK only."
+          fi
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Build signed Play Store AAB
+        if: steps.signing.outputs.enabled == 'true'
+        run: gradle :app:bundleRelease --stacktrace
+
+      - name: Verify release AAB
+        if: steps.signing.outputs.enabled == 'true'
+        run: |
+          AAB=$(find app/build/outputs/bundle/release -name '*.aab' | head -n 1)
+          test -n "$AAB"
+
+          echo "AAB: $AAB"
+          unzip -l "$AAB" | grep 'base/lib/armeabi-v7a/librgb_engine.so'
+          ! unzip -l "$AAB" | grep -E 'base/lib/(arm64-v8a|x86)/'
 
       - uses: actions/upload-artifact@v4
         with:
-          name: RustGameBooster-apk
-          path: app/build/outputs/apk/**/*.apk
+          name: RustGameBooster-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.enabled == 'true'
+        with:
+          name: RustGameBooster-Play-Store-AAB
+          path: app/build/outputs/bundle/release/*.aab
