@@ -238,8 +238,8 @@ class OverlayService : Service() {
         if (panel != null) return
         val lpBtn = buttonLp ?: return
         val (sw, sh) = screen()
-        val pw = minOf(Ui.dp(this, 300), (sw * 0.86f).toInt())
-        val ph = (sh - Ui.dp(this, 24)).coerceAtLeast(Ui.dp(this, 200))
+        val pw = minOf(Ui.dp(this, 270), (sw * 0.80f).toInt())
+        val ph = (sh - Ui.dp(this, 120)).coerceAtLeast(Ui.dp(this, 200))
         val onLeft = lpBtn.x + btnSize / 2 < sw / 2
         panelOnLeft = onLeft
 
@@ -268,7 +268,7 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         val lp = overlayParams(pw, ph, flags).apply {
             x = if (onLeft) Ui.dp(this@OverlayService, 8) else sw - pw - Ui.dp(this@OverlayService, 8)
-            y = Ui.dp(this@OverlayService, 12)
+            y = Ui.dp(this@OverlayService, 60)
         }
         p.translationX = if (onLeft) -pw.toFloat() else pw.toFloat()
         wm.addView(p, lp)
